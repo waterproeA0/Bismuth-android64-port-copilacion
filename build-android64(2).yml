@@ -1,0 +1,53 @@
+name: Build Bismuth Android64
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile Bismuth for Android64
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore source files from ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$GITHUB_WORKSPACE/Bismuth-android-experimental.zip"
+          test -f "$ZIP" || { echo "::error::Missing Bismuth-android-experimental.zip"; exit 1; }
+          mkdir -p /tmp/bismuth-source
+          unzip -q "$ZIP" -d /tmp/bismuth-source
+          PROJECT_DIR="$(find /tmp/bismuth-source -type f -name CMakeLists.txt -not -path '*/_deps/*' -print -quit | xargs -r dirname)"
+          test -n "$PROJECT_DIR" || { echo "::error::No project CMakeLists.txt found in ZIP"; exit 1; }
+          test -d "$PROJECT_DIR/src" || { echo "::error::The ZIP project has no src/ directory"; exit 1; }
+          # Keep the Android-ready CMakeLists.txt and mod.json already in the repo;
+          # restore missing project files (src/, resources/, icons/, etc.) from the ZIP.
+          rsync -a --ignore-existing "$PROJECT_DIR/" "$GITHUB_WORKSPACE/"
+          test -f "$GITHUB_WORKSPACE/CMakeLists.txt"
+          test -f "$GITHUB_WORKSPACE/mod.json"
+          test -d "$GITHUB_WORKSPACE/src"
+          test -d "$GITHUB_WORKSPACE/resources"
+
+      - name: Compile Geode mod for Android64
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          target: Android64
+          sdk: given
+          build-config: Release
+
+      - name: Upload .geode artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bismuth-Android64
+          path: ${{ steps.build.outputs.build-output }}/*.geode
+          if-no-files-found: error
+          retention-days: 7
