@@ -1,0 +1,39 @@
+
+name: Build Bismuth Android64
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract source ZIP
+        run: |
+          set -e
+          mkdir -p /tmp/bismuth-source
+          unzip -q Bismuth-android-experimental.zip -d /tmp/bismuth-source
+          PROJECT_DIR="$(find /tmp/bismuth-source -type f -name CMakeLists.txt -print -quit | xargs -r dirname)"
+          test -n "$PROJECT_DIR"
+          test -f "$PROJECT_DIR/mod.json"
+          cp -a "$PROJECT_DIR"/. .
+
+      - name: Compile Android64
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          target: Android64
+          combine: true
+
+      - name: Upload mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bismuth-Android64
+          path: ${{ steps.build.outputs.build-output }}
+          if-no-files-found: error
